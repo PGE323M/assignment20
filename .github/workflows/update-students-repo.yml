@@ -1,0 +1,57 @@
+name: Publish student template
+
+on:
+  push:
+    branches: [students]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-assignment20-student-template
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'PGE323M/assignment20-solution' && github.ref == 'refs/heads/students'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out sanitized student branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify sanitized branch
+        run: |
+          test "$(git rev-list --count HEAD)" -eq 1
+          test "$(git show -s --format=%P HEAD)" = ""
+          test ! -e private_test.py
+          test ! -e test_submission.py
+          test ! -e verify_reference.py
+          test -f assignment20.ipynb
+          test ! -e assignment13.py
+          test ! -e assignment17.py
+          test ! -e assignment19.py
+          test -f assignment20.py
+          test -f inputs.yml
+          test -f README.md
+          test -f AGENTS.md
+          test -f submission-policy.json
+          test -f .github/skills/submit-assignment/SKILL.md
+          test -f .github/skills/submit-assignment/scripts/submit.py
+          test -f test.py
+          grep --fixed-strings 'raise NotImplementedError' assignment20.py
+
+      - name: Push sanitized tree to public template
+        env:
+          SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
+        run: |
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_DEPLOY_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          ssh-keyscan -H github.com > "$HOME/.ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          git remote set-url origin git@github.com:PGE323M/assignment20.git
+          git branch -M master
+          git push --force origin master
